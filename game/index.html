@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberwild — a survival game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #10160e; height: 100%; overflow: hidden; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #f2ead8; }
+  #wrap { position: relative; width: 1280px; height: 800px; margin: 0 auto; }
+  canvas { display: block; width: 1280px; height: 800px; background: #3d6b35; }
+
+  /* ---- top HUD bar ---- */
+  #hud-top { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 12px;
+    padding: 10px 14px; align-items: flex-start; pointer-events: none;
+    background: linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0)); }
+  .vitals { display: flex; flex-direction: column; gap: 5px; width: 250px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; }
+  .bar-label { font-size: 11px; font-weight: 700; letter-spacing: 1px; width: 34px; color: #ffe9a8; }
+  .bar { flex: 1; height: 14px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.35); border-radius: 7px; overflow: hidden; }
+  .fill { height: 100%; background: #e0483e; transition: width 0.2s; }
+  .fill.low { background: #ff2222; animation: pulse 0.8s infinite alternate; }
+  #hu-fill { background: #e8a13c; }
+  #hu-fill.low { background: #ff7a1a; animation: pulse 0.8s infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.55; } }
+  .bar-num { font-size: 11px; font-weight: 700; width: 92px; }
+  #clockbox { flex: 1; text-align: center; }
+  #clock { font-size: 20px; font-weight: 800; letter-spacing: 1px; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
+  #phase { font-size: 13px; font-weight: 700; margin-top: 2px; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
+  #phase.night { color: #9db8ff; } #phase.day { color: #ffe9a8; } #phase.dusk { color: #ffb37a; } #phase.dawn { color: #b8e6a1; }
+  #inventory { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 380px; }
+  .chip { font-size: 12px; font-weight: 800; padding: 5px 8px; border-radius: 5px;
+    background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.35); }
+  .chip.wood { color: #d8a24a; } .chip.stone { color: #c8ccd4; } .chip.berry { color: #e87ab0; }
+  .chip.fiber { color: #b8e66a; } .chip.meat { color: #ff9a6a; } .chip.spear { color: #9fd8ff; }
+
+  /* ---- toast + objective ---- */
+  #toast { position: absolute; top: 86px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,26,16,0.88); border: 1px solid #d8a24a; color: #ffe9a8;
+    font-size: 15px; font-weight: 700; padding: 8px 16px; border-radius: 6px;
+    opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+  #objective { position: absolute; top: 128px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    background: rgba(0,0,0,0.35); padding: 4px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
+
+  /* ---- bottom bar: counters, craft, zone ---- */
+  #hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px 12px;
+    display: flex; align-items: flex-end; gap: 14px; pointer-events: none;
+    background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.6)); }
+  #counts { font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  #craftbar { display: flex; gap: 8px; flex: 1; justify-content: center; pointer-events: auto; }
+  .craft-btn { display: flex; flex-direction: column; gap: 1px; min-width: 128px; text-align: left;
+    background: rgba(16,22,14,0.85); color: #f2ead8; border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 7px; padding: 7px 9px; cursor: pointer; font-family: inherit; }
+  .craft-btn b { font-size: 13px; color: #ffe9a8; }
+  .craft-btn span { font-size: 11px; color: #d8c49a; }
+  .craft-btn i { font-size: 10px; font-style: normal; color: #b9b39a; }
+  .craft-btn.afford { border-color: #7dd87a; }
+  .craft-btn.ghosted { outline: 2px solid #ffd23e; }
+  .craft-btn:hover { background: rgba(46,60,34,0.95); }
+  #zone { font-size: 13px; font-weight: 800; text-shadow: 0 1px 3px #000; white-space: nowrap; text-align: right; }
+  #zone small { display: block; font-size: 10px; font-weight: 600; color: #cfc8a8; }
+
+  /* ---- backpack panel ---- */
+  #backpack { position: absolute; right: 14px; top: 120px; width: 210px; display: none;
+    background: rgba(16,22,14,0.92); border: 1px solid #d8a24a; border-radius: 8px; padding: 12px; }
+  #backpack h3 { font-size: 14px; color: #ffe9a8; margin-bottom: 8px; }
+  .bp-row { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,0.15); }
+  .bp-hint { font-size: 11px; color: #b9b39a; margin-top: 8px; }
+
+  /* ---- overlays ---- */
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; background: rgba(8,12,8,0.72); z-index: 5; cursor: pointer; }
+  .overlay h1 { font-size: 52px; letter-spacing: 6px; color: #ffb347; text-shadow: 0 0 24px rgba(255,140,40,0.6), 0 3px 6px #000; }
+  .overlay h2 { font-size: 18px; color: #ffe9a8; margin: 8px 0 18px; font-weight: 600; }
+  .overlay p { font-size: 15px; line-height: 1.7; max-width: 640px; color: #e8e0c8; }
+  .overlay .keys { margin-top: 16px; font-size: 13px; color: #cfc8a8; line-height: 1.9; }
+  .overlay .keys b { color: #ffe9a8; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; padding: 1px 7px; }
+  .overlay .cta { margin-top: 22px; font-size: 17px; font-weight: 800; color: #1a2412; background: #ffb347;
+    padding: 12px 30px; border-radius: 8px; box-shadow: 0 4px 18px rgba(255,160,50,0.5); }
+  #gameover { display: none; }
+  #gameover h1 { color: #ff6a5a; }
+  #go-stats { margin-top: 10px; font-size: 16px; color: #ffe9a8; }
+  #selftest { position: absolute; left: 8px; bottom: 8px; z-index: 9; display: none; max-width: 620px;
+    background: rgba(0,0,0,0.85); color: #a8e6a1; font: 11px monospace; white-space: pre-wrap; padding: 8px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div id="hud-top">
+    <div class="vitals">
+      <div class="bar-row"><span class="bar-label">HP</span><div class="bar"><div id="hp-fill" class="fill" style="width:100%"></div></div><span id="hp-text" class="bar-num">HP 100 / 100</span></div>
+      <div class="bar-row"><span class="bar-label">FOOD</span><div class="bar"><div id="hu-fill" class="fill" style="width:82%"></div></div><span id="hu-text" class="bar-num">FOOD 82 / 100</span></div>
+    </div>
+    <div id="clockbox">
+      <div id="clock">Day 1 — 10:24</div>
+      <div id="phase" class="phase day">DAYTIME — gather &amp; build</div>
+    </div>
+    <div id="inventory"></div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="objective">Objective: gather 5 wood + 3 stone, press 1 to build a Campfire before dark</div>
+
+  <div id="backpack"></div>
+
+  <div id="hud-bottom">
+    <div id="counts">Gathered 0 · Built 0 · Foes driven off 0 · Eaten 0</div>
+    <div id="craftbar"></div>
+    <div id="zone">Emberwild Clearing<small>WASD move · E gather · Q eat · Click attack · B pack · M mute</small></div>
+  </div>
+
+  <div id="start" class="overlay">
+    <h1>EMBERWILD</h1>
+    <h2>Survive the long night. Gather by day, build before dark.</h2>
+    <p>You are Ash, the last keeper of the Emberwild. Chop pine for wood, crack boulders for stone,
+      pick berries to eat — and raise a campfire before the wolves come out. Fire keeps them back
+      and mends your wounds. Snares catch rabbits while you sleep. How many nights can you last?</p>
+    <div class="keys">
+      <b>W A S D</b> move &nbsp; <b>E</b> gather &nbsp; <b>1–4</b> craft &nbsp; <b>Q</b> eat &nbsp;
+      <b>Click / Space</b> attack &nbsp; <b>B</b> backpack &nbsp; <b>M</b> mute
+    </div>
+    <div class="cta">Click to begin — Day 1</div>
+  </div>
+
+  <div id="gameover" class="overlay">
+    <h1>THE WILD TOOK YOU</h1>
+    <h2>Ash's fire has gone out… this time.</h2>
+    <p id="go-stats"></p>
+    <div class="cta" id="again">Try again — press R</div>
+  </div>
+
+  <div id="selftest"></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
